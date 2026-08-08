@@ -5,8 +5,10 @@
 ## Как запустить
 
 ```bash
-python3.12 -m pip install -r requirements.txt && python3.12 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m pip install -r requirements.txt && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
+
+Версия Python зафиксирована в `.python-version`: нужен Python 3.12. Если используется `pyenv`, `asdf` или похожий менеджер версий, он подхватит эту версию автоматически при входе в папку проекта.
 
 Проверка:
 
