@@ -35,6 +35,22 @@ def test_unseen_specific_messages_are_matched(matcher: ProductMatcher, message: 
 
 
 @pytest.mark.parametrize(
+    ("message", "sku"),
+    [
+        ("самарезы по дереву 3.5х45 пачка 200", "SAM-0010"),
+        ("саморзы по дереву 3.5х45 пачка 200", "SAM-0010"),
+        ("бта ph2 50 мм", "BIT-0005"),
+        ("перчаткт нитриловые есть?", "PER-0002"),
+    ],
+)
+def test_unseen_product_word_typos_are_matched(matcher: ProductMatcher, message: str, sku: str) -> None:
+    result = matcher.match(message)
+
+    assert result.status == "matched"
+    assert result.candidates[0].sku == sku
+
+
+@pytest.mark.parametrize(
     ("message", "expected_sku"),
     [
         ("диск отрезной", "DSK-0001"),
@@ -67,6 +83,11 @@ def test_unseen_incomplete_messages_are_ambiguous(
         "спасибо за заказ",
         "нужен 125",
         "сколько стоит доставка",
+        "битва",
+        "битва 2",
+        "битва 50 мм",
+        "битва за заказ 2",
+        "битва нитриловые",
     ],
 )
 def test_unseen_non_product_messages_are_not_found(matcher: ProductMatcher, message: str) -> None:

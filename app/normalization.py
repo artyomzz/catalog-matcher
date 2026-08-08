@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 
 STOP_WORDS = {
@@ -275,6 +276,14 @@ FORM_FACTOR_SYNONYMS = {
     "лист": "sheet",
 }
 
+FUZZY_PRODUCT_TOKENS = frozenset(PRODUCT_HINTS | set(CATEGORY_SYNONYMS) | set(SYNONYMS))
+
+
+@dataclass(frozen=True)
+class TypoCorrectionResult:
+    tokens: tuple[str, ...]
+    fuzzy_categories: frozenset[str]
+
 
 @dataclass(frozen=True)
 class NormalizedText:
@@ -288,6 +297,7 @@ class NormalizedText:
     materials: frozenset[str]
     pack_size: int | None
     unit_hint: str | None
+    fuzzy_categories: frozenset[str]
     is_product_like: bool
     is_non_product_like: bool
 
@@ -299,7 +309,10 @@ def normalize_text(raw: str) -> NormalizedText:
     text = _normalize_number_words(text)
     text = _normalize_dimensions(text)
     tokens = tuple(_tokenize(text))
-    expanded = tuple(_expand_synonyms(tokens))
+    exact_expanded = tuple(_expand_synonyms(tokens))
+    exact_categories = frozenset(_extract_categories(exact_expanded))
+    typo_correction = _correct_product_typos(exact_expanded)
+    expanded = typo_correction.tokens
     categories = frozenset(_extract_categories(expanded))
     dimensions = tuple(dict.fromkeys(_extract_dimensions(text, expanded, categories)))
     attributes = frozenset(_extract_attributes(expanded))
@@ -309,7 +322,12 @@ def normalize_text(raw: str) -> NormalizedText:
     unit_hint = _extract_unit_hint(expanded)
     useful_tokens = tuple(token for token in expanded if token not in STOP_WORDS)
     non_product_hits = NON_PRODUCT_WORDS.intersection(expanded)
-    product_like = bool(categories or PRODUCT_HINTS.intersection(expanded))
+    exact_product_like = bool(exact_categories or PRODUCT_HINTS.intersection(exact_expanded))
+    fuzzy_product_like = bool(
+        typo_correction.fuzzy_categories
+        and _has_strong_fuzzy_product_context(text, exact_expanded, typo_correction.fuzzy_categories)
+    )
+    product_like = exact_product_like or fuzzy_product_like
     non_product_like = bool(non_product_hits and not product_like)
 
     return NormalizedText(
@@ -323,6 +341,7 @@ def normalize_text(raw: str) -> NormalizedText:
         materials=materials,
         pack_size=pack_size,
         unit_hint=unit_hint,
+        fuzzy_categories=typo_correction.fuzzy_categories,
         is_product_like=product_like,
         is_non_product_like=non_product_like,
     )
@@ -381,6 +400,81 @@ def _expand_synonyms(tokens: tuple[str, ...]) -> list[str]:
         replacement = " ".join(SYNONYMS.get(part, part) for part in parts)
         expanded.extend(replacement.split())
     return expanded
+
+
+def _correct_product_typos(tokens: tuple[str, ...]) -> TypoCorrectionResult:
+    if not _has_typo_correction_context(tokens):
+        return TypoCorrectionResult(tokens=tokens, fuzzy_categories=frozenset())
+
+    corrected = []
+    fuzzy_categories: set[str] = set()
+    for token in tokens:
+        if token in CATEGORY_SYNONYMS or token in PRODUCT_HINTS or len(token) < 3 or any(char.isdigit() for char in token):
+            corrected.append(token)
+            continue
+
+        replacement = _closest_product_token(token)
+        if replacement is None:
+            corrected.append(token)
+            continue
+
+        replacement_tokens = tuple(replacement.split())
+        corrected.extend(replacement_tokens)
+        fuzzy_categories.update(_extract_categories(replacement_tokens))
+
+    return TypoCorrectionResult(tokens=tuple(corrected), fuzzy_categories=frozenset(fuzzy_categories))
+
+
+def _has_typo_correction_context(tokens: tuple[str, ...]) -> bool:
+    context_words = MATERIAL_SYNONYMS | ATTRIBUTE_SYNONYMS | FORM_FACTOR_SYNONYMS
+    unit_words = {"кг", "лист", "листы", "листами", "метр", "метра", "метров", "мм", "пара", "пару", "шт"}
+    return any(
+        any(char.isdigit() for char in token)
+        or token in context_words
+        or token in unit_words
+        for token in tokens
+    )
+
+
+def _has_strong_fuzzy_product_context(
+    text: str,
+    exact_tokens: tuple[str, ...],
+    fuzzy_categories: frozenset[str],
+) -> bool:
+    token_set = set(exact_tokens)
+
+    if {"screw"} & fuzzy_categories:
+        return bool({"дерево", "дереву", "металл", "металла", "металлу", "гипсокартон"} & token_set) and bool(
+            re.search(r"\d+(?:\.\d+)?х\d+(?:\.\d+)?", text)
+        )
+
+    if {"bit"} & fuzzy_categories:
+        return any(re.fullmatch(r"(?:ph|pz|t)\d+", token) for token in exact_tokens)
+
+    if {"gloves"} & fuzzy_categories:
+        return bool({"нитрил", "нитриловые"} & token_set)
+
+    return bool(
+        "sds" in token_set
+        or {"ввгнг", "шввп"} & token_set
+        or re.search(r"\d+(?:\.\d+)?х\d+(?:\.\d+)?", text)
+    )
+
+
+def _closest_product_token(token: str) -> str | None:
+    best_token = None
+    best_score = 0.0
+    for candidate in FUZZY_PRODUCT_TOKENS:
+        if abs(len(candidate) - len(token)) > 2:
+            continue
+        score = SequenceMatcher(None, token, candidate).ratio()
+        if score > best_score:
+            best_token = candidate
+            best_score = score
+
+    if best_score < 0.8 or best_token is None:
+        return None
+    return " ".join(SYNONYMS.get(part, part) for part in best_token.split("-"))
 
 
 def _extract_dimensions(text: str, tokens: tuple[str, ...], categories: frozenset[str]) -> list[str]:

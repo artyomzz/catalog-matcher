@@ -21,6 +21,29 @@ def test_normalizes_common_synonyms() -> None:
     assert "ls" in normalized.tokens
 
 
+@pytest.mark.parametrize(
+    ("message", "expected_token"),
+    [
+        ("самарезы по дереву 3.5х45 пачка 200", "саморез"),
+        ("бта ph2 50 мм", "бита"),
+        ("перчаткт нитриловые есть?", "перчатки"),
+    ],
+)
+def test_corrects_typos_in_product_words(message: str, expected_token: str) -> None:
+    normalized = normalize_text(message)
+
+    assert expected_token in normalized.tokens
+    assert normalized.is_product_like
+
+
+@pytest.mark.parametrize("message", ["битва", "битва за заказ", "битва 2", "битва 50 мм", "битва нитриловые"])
+def test_does_not_correct_non_product_words_without_product_context(message: str) -> None:
+    normalized = normalize_text(message)
+
+    assert normalized.fuzzy_categories == frozenset({"bit"}) or normalized.fuzzy_categories == frozenset()
+    assert not normalized.is_product_like
+
+
 def test_cyrillic_grit_letter_is_normalized() -> None:
     normalized = normalize_text("наждачка р120 листами")
 
