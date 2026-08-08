@@ -116,6 +116,41 @@ def test_catalog_categories_with_brand_variants_are_ambiguous(
     assert {candidate.sku for candidate in result.candidates} == expected_skus
 
 
+def test_compact_voltage_screwdriver_query_returns_ambiguous_12v_candidates(matcher: ProductMatcher) -> None:
+    result = matcher.match("шурик на 12в недорогой")
+
+    assert result.status == "ambiguous"
+    assert 2 <= len(result.candidates) <= 3
+    assert {candidate.sku for candidate in result.candidates}.issubset(
+        {"INS-0003", "INS-0010", "INS-0017", "INS-0024"}
+    )
+
+
+@pytest.mark.parametrize("message", ["дрель 750вт", "лобзик 580вт", "фен 2000вт", "шуруповерт 18в"])
+def test_compact_power_and_voltage_units_are_not_lost(matcher: ProductMatcher, message: str) -> None:
+    result = matcher.match(message)
+
+    assert result.status != "not_found"
+    assert result.candidates
+
+
+@pytest.mark.parametrize("message", ["заказ 125", "доставка 125", "сколько стоит 125", "12 в", "4512"])
+def test_plain_numeric_non_product_messages_are_not_found(matcher: ProductMatcher, message: str) -> None:
+    result = matcher.match(message)
+
+    assert result.status == "not_found"
+    assert result.candidates == []
+
+
+def test_cleaning_disc_query_keeps_cleaning_disc_in_top_candidates(matcher: ProductMatcher) -> None:
+    result = matcher.match("круг зачистной на 125")
+
+    assert result.status == "ambiguous"
+    skus = [candidate.sku for candidate in result.candidates]
+    assert "DSK-0018" in skus
+    assert skus.index("DSK-0018") < 3
+
+
 @pytest.mark.parametrize(
     "message",
     [

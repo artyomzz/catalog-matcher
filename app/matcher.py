@@ -87,11 +87,21 @@ class ProductMatcher:
         token_score = _token_overlap(query.tokens, product_normalized.tokens) * 0.22
         category_score = _set_score(query.categories, product_normalized.categories) * 0.18
         dimension_score = _dimension_score(query.dimensions, product_normalized.dimensions) * 0.16
+        attribute_score = _set_score(query.attributes, product_normalized.attributes) * 0.08
         material_score = _material_score(query.materials, product_normalized.materials) * 0.04
         pack_score = _pack_score(query.pack_size, product_normalized.pack_size) * 0.02
         unit_score = _unit_score(query.unit_hint, product.unit) * 0.04
 
-        score = text_score + token_score + category_score + dimension_score + material_score + pack_score + unit_score
+        score = (
+            text_score
+            + token_score
+            + category_score
+            + dimension_score
+            + attribute_score
+            + material_score
+            + pack_score
+            + unit_score
+        )
 
         if query.categories and product_normalized.categories and query.categories.isdisjoint(product_normalized.categories):
             score -= 0.22
@@ -138,9 +148,7 @@ def _token_overlap(query_tokens: tuple[str, ...], product_tokens: tuple[str, ...
 
 
 def _set_score(query_values: frozenset[str], product_values: frozenset[str]) -> float:
-    if not query_values:
-        return 0.0
-    if not product_values:
+    if not query_values or not product_values:
         return 0.0
     return len(query_values & product_values) / len(query_values)
 

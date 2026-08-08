@@ -38,7 +38,30 @@ def test_extracts_compact_length_and_power_units() -> None:
     normalized = normalize_text("рулетка 5м и дрель 750вт")
 
     assert "5м" in normalized.dimensions
+    assert "750 вт" in normalized.dimensions
     assert "750" in normalized.dimensions
+
+
+def test_normalizes_compact_voltage_unit() -> None:
+    normalized = normalize_text("шурик на 12в недорогой")
+
+    assert "12 в" in normalized.dimensions
+    assert "12" in normalized.dimensions
+    assert "12в" not in normalized.dimensions
+    assert "шуруповерт" in normalized.tokens
+
+
+@pytest.mark.parametrize("message", ["заказ 125", "доставка 125", "сколько стоит 125", "12 в", "4512"])
+def test_plain_numbers_do_not_make_message_product_like(message: str) -> None:
+    normalized = normalize_text(message)
+
+    assert not normalized.is_product_like
+
+
+def test_extracts_disc_attributes() -> None:
+    normalized = normalize_text("круг зачистной на 125")
+
+    assert normalized.attributes == frozenset({"cleaning"})
 
 
 def test_extracts_unit_hint_from_pack_word() -> None:

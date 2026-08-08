@@ -213,6 +213,20 @@ MATERIAL_WORDS = {
     "пластиковые",
 }
 
+ATTRIBUTE_SYNONYMS = {
+    "зачистной": "cleaning",
+    "зачистные": "cleaning",
+    "лепестковый": "flap",
+    "лепестковые": "flap",
+    "липучке": "hook_loop",
+    "отрезной": "cutting",
+    "отрезные": "cutting",
+    "пильный": "saw",
+    "пильные": "saw",
+    "шлифовальный": "grinding",
+    "шлифовальные": "grinding",
+}
+
 
 @dataclass(frozen=True)
 class NormalizedText:
@@ -221,6 +235,7 @@ class NormalizedText:
     tokens: tuple[str, ...]
     dimensions: tuple[str, ...]
     categories: frozenset[str]
+    attributes: frozenset[str]
     materials: frozenset[str]
     pack_size: int | None
     unit_hint: str | None
@@ -236,12 +251,13 @@ def normalize_text(raw: str) -> NormalizedText:
     expanded = tuple(_expand_synonyms(tokens))
     dimensions = tuple(dict.fromkeys(_extract_dimensions(text, expanded)))
     categories = frozenset(_extract_categories(expanded))
+    attributes = frozenset(_extract_attributes(expanded))
     materials = frozenset(_normalize_material(token) for token in expanded if token in MATERIAL_WORDS)
     pack_size = _extract_pack_size(text, expanded)
     unit_hint = _extract_unit_hint(expanded)
     useful_tokens = tuple(token for token in expanded if token not in STOP_WORDS)
     non_product_hits = NON_PRODUCT_WORDS.intersection(expanded)
-    product_like = bool(categories or dimensions or PRODUCT_HINTS.intersection(expanded))
+    product_like = bool(categories or PRODUCT_HINTS.intersection(expanded))
     non_product_like = bool(non_product_hits and not product_like)
 
     return NormalizedText(
@@ -250,6 +266,7 @@ def normalize_text(raw: str) -> NormalizedText:
         tokens=useful_tokens,
         dimensions=dimensions,
         categories=categories,
+        attributes=attributes,
         materials=materials,
         pack_size=pack_size,
         unit_hint=unit_hint,
@@ -278,6 +295,7 @@ def _normalize_compact_tokens(text: str) -> str:
 
 
 def _normalize_dimensions(text: str) -> str:
+    text = re.sub(r"\b(?P<value>\d+(?:\.\d+)?)(?P<unit>вт|в)\b", r"\g<value> \g<unit>", text)
     text = re.sub(r"(?P<a>\d+(?:\.\d+)?)\s+на\s+(?P<b>\d+(?:\.\d+)?)", r"\g<a>х\g<b>", text)
     text = re.sub(r"\bм\s*(?P<size>\d+)\b", r"м\g<size>", text)
     return re.sub(r"(?<=\d)\s*х\s*(?=\d)", "х", text)
@@ -350,6 +368,10 @@ def _extract_categories(tokens: tuple[str, ...]) -> set[str]:
     if "фум" in tokens or ("лента" in tokens and "фум" in tokens):
         categories.add("fum_tape")
     return categories
+
+
+def _extract_attributes(tokens: tuple[str, ...]) -> set[str]:
+    return {ATTRIBUTE_SYNONYMS[token] for token in tokens if token in ATTRIBUTE_SYNONYMS}
 
 
 def _normalize_material(token: str) -> str:
