@@ -62,6 +62,24 @@ def test_extracts_disc_attributes() -> None:
     normalized = normalize_text("круг зачистной на 125")
 
     assert normalized.attributes == frozenset({"cleaning"})
+    assert normalized.form_factors == frozenset({"wheel"})
+
+
+def test_extracts_cable_variant_attribute() -> None:
+    normalized = normalize_text("ввгнг ls 3 x 1.5")
+
+    assert normalized.categories == frozenset({"cable"})
+    assert "ls" in normalized.attributes
+    assert "3х1.5" in normalized.dimensions
+
+
+def test_extracts_disc_material_attribute_and_compound_dimension() -> None:
+    normalized = normalize_text("диск для резки металла 125 1.2")
+
+    assert normalized.categories == frozenset({"disc"})
+    assert "cutting" in normalized.attributes
+    assert "металл" in normalized.materials
+    assert "125х1.2" in normalized.dimensions
 
 
 def test_extracts_unit_hint_from_pack_word() -> None:

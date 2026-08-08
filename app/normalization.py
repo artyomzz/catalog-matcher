@@ -11,13 +11,16 @@ STOP_WORDS = {
     "дайте",
     "добрый",
     "день",
+    "дай",
     "есть",
+    "для",
     "за",
     "здравствуйте",
     "какая",
     "какие",
     "как",
     "ли",
+    "длина",
     "мне",
     "можно",
     "на",
@@ -30,7 +33,9 @@ STOP_WORDS = {
     "по",
     "подскажите",
     "посоветуйте",
+    "силовой",
     "сколько",
+    "стоит",
     "у",
     "шт",
 }
@@ -115,9 +120,9 @@ PRODUCT_HINTS = {
 }
 
 SYNONYMS = {
+    # Здесь только языковые синонимы и словоформы; категории/материалы/атрибуты ниже отдельно.
     "болгарка": "ушм",
     "болгарку": "ушм",
-    "ввгнглс": "ввгнг ls",
     "гайки": "гайка",
     "гкл": "гипсокартон",
     "гипсокартонный": "гипсокартон",
@@ -125,13 +130,12 @@ SYNONYMS = {
     "дисков": "диск",
     "дюбелей": "дюбель",
     "гвозди": "гвоздь",
-    "лс": "ls",
-    "метровая": "1000",
+    "кабеля": "кабель",
     "наждачка": "шкурка",
     "отвертка": "отвертка",
     "отвертку": "отвертка",
-    "полтора": "1.5",
     "проф": "профильная",
+    "профтруба": "профильная труба",
     "сдс": "sds",
     "саморезы": "саморез",
     "саморезов": "саморез",
@@ -141,6 +145,22 @@ SYNONYMS = {
     "шуруповёрт": "шуруповерт",
     "шуруповерта": "шуруповерт",
     "хомуты": "стяжка",
+}
+
+NUMBER_WORDS = {
+    # Минимальный словарь числительных под реальные размеры из каталога и покупательские фразы.
+    "сто двадцать пять": "125",
+    "двадцать": "20",
+    "двенадцать": "12",
+    "десять": "10",
+    "десятка": "10",
+    "восемь": "8",
+    "полтора": "1.5",
+    "метровая": "1000",
+    "шесть": "6",
+    "пять": "5",
+    "три": "3",
+    "два": "2",
 }
 
 CATEGORY_SYNONYMS = {
@@ -196,35 +216,63 @@ CATEGORY_SYNONYMS = {
     "шкурка": "sandpaper",
     "шуруповерт": "screwdriver",
     "шпилька": "stud",
+    "изолента": "electrical_tape",
     "ввгнг": "cable",
     "шввп": "cable",
     "пвс": "cable",
     "пугв": "wire",
 }
 
-MATERIAL_WORDS = {
-    "бетон",
-    "дерево",
-    "дереву",
-    "металл",
-    "металлу",
-    "нитриловые",
-    "оцинкованный",
-    "пластиковые",
+MATERIAL_SYNONYMS = {
+    # Материалы нормализуются отдельно, потому что они являются уточняющими признаками товара.
+    "бетон": "бетон",
+    "дерево": "дерево",
+    "дереву": "дерево",
+    "металл": "металл",
+    "металла": "металл",
+    "металлу": "металл",
+    "нитрил": "нитрил",
+    "нитриловые": "нитрил",
+    "оцинкованный": "оцинкованный",
+    "пластиковые": "пластиковые",
 }
 
 ATTRIBUTE_SYNONYMS = {
+    # Атрибуты описывают вариант или назначение товара: цвет, LS, тип диска и т.п.
     "зачистной": "cleaning",
     "зачистные": "cleaning",
+    "белая": "white",
+    "белый": "white",
+    "желто": "yellow_green",
     "лепестковый": "flap",
     "лепестковые": "flap",
     "липучке": "hook_loop",
+    "ls": "ls",
+    "лс": "ls",
     "отрезной": "cutting",
     "отрезные": "cutting",
+    "резки": "cutting",
     "пильный": "saw",
     "пильные": "saw",
+    "синяя": "blue",
+    "синий": "blue",
+    "фиолетовая": "purple",
+    "фиолетовый": "purple",
+    "черная": "black",
+    "черный": "black",
+    "красная": "red",
+    "красный": "red",
+    "зеленая": "yellow_green",
     "шлифовальный": "grinding",
     "шлифовальные": "grinding",
+}
+
+FORM_FACTOR_SYNONYMS = {
+    # Форма товара помогает различать близкие категории: например "диск" и "круг".
+    "диск": "disc",
+    "круг": "wheel",
+    "лента": "tape",
+    "лист": "sheet",
 }
 
 
@@ -236,6 +284,7 @@ class NormalizedText:
     dimensions: tuple[str, ...]
     categories: frozenset[str]
     attributes: frozenset[str]
+    form_factors: frozenset[str]
     materials: frozenset[str]
     pack_size: int | None
     unit_hint: str | None
@@ -244,15 +293,18 @@ class NormalizedText:
 
 
 def normalize_text(raw: str) -> NormalizedText:
+    # Пайплайн намеренно слоистый: сначала чистим язык, потом извлекаем признаки.
     text = _normalize_chars(raw)
     text = _normalize_compact_tokens(text)
+    text = _normalize_number_words(text)
     text = _normalize_dimensions(text)
     tokens = tuple(_tokenize(text))
     expanded = tuple(_expand_synonyms(tokens))
-    dimensions = tuple(dict.fromkeys(_extract_dimensions(text, expanded)))
     categories = frozenset(_extract_categories(expanded))
+    dimensions = tuple(dict.fromkeys(_extract_dimensions(text, expanded, categories)))
     attributes = frozenset(_extract_attributes(expanded))
-    materials = frozenset(_normalize_material(token) for token in expanded if token in MATERIAL_WORDS)
+    form_factors = frozenset(_extract_form_factors(expanded))
+    materials = frozenset(_extract_materials(expanded))
     pack_size = _extract_pack_size(text, expanded)
     unit_hint = _extract_unit_hint(expanded)
     useful_tokens = tuple(token for token in expanded if token not in STOP_WORDS)
@@ -267,6 +319,7 @@ def normalize_text(raw: str) -> NormalizedText:
         dimensions=dimensions,
         categories=categories,
         attributes=attributes,
+        form_factors=form_factors,
         materials=materials,
         pack_size=pack_size,
         unit_hint=unit_hint,
@@ -285,17 +338,33 @@ def _normalize_chars(raw: str) -> str:
 
 
 def _normalize_compact_tokens(text: str) -> str:
+    # Склеенные технические обозначения приводим к виду, который встречается в каталоге.
     text = re.sub(r"\bввг\s*нг\s*лс\b", "ввгнг ls", text)
     text = re.sub(r"\bввгнг\s*лс\b", "ввгнг ls", text)
     text = re.sub(r"\bввгнг\s*а\s*ls\b", "ввгнг ls", text)
+    text = re.sub(r"\bввгнглс\b", "ввгнг ls", text)
     text = re.sub(r"\bшввп\b", "шввп", text)
     text = re.sub(r"\bsds\s*plus\b", "sds", text)
     text = re.sub(r"\bр(?=\d)", "p", text)
     return text
 
 
+def _normalize_number_words(text: str) -> str:
+    for source, target in NUMBER_WORDS.items():
+        text = re.sub(fr"\b{source}\b", target, text)
+    return text
+
+
 def _normalize_dimensions(text: str) -> str:
+    # Перед извлечением размеров приводим разговорные записи к каноническому виду.
     text = re.sub(r"\b(?P<value>\d+(?:\.\d+)?)(?P<unit>вт|в)\b", r"\g<value> \g<unit>", text)
+    text = re.sub(r"(?<=\d)\s+[xх]\s+(?=\d)", "х", text)
+    text = re.sub(
+        r"\b(?P<item>болт|шпилька)\s+(?P<thread>\d+)\s+(?P<length>\d+(?:\.\d+)?)\s*мм\b",
+        r"\g<item> м\g<thread>х\g<length> мм",
+        text,
+    )
+    text = re.sub(r"\b(?P<item>гайка|шайба)\s+на\s+(?P<thread>\d+)\b", r"\g<item> м\g<thread>", text)
     text = re.sub(r"(?P<a>\d+(?:\.\d+)?)\s+на\s+(?P<b>\d+(?:\.\d+)?)", r"\g<a>х\g<b>", text)
     text = re.sub(r"\bм\s*(?P<size>\d+)\b", r"м\g<size>", text)
     return re.sub(r"(?<=\d)\s*х\s*(?=\d)", "х", text)
@@ -314,7 +383,8 @@ def _expand_synonyms(tokens: tuple[str, ...]) -> list[str]:
     return expanded
 
 
-def _extract_dimensions(text: str, tokens: tuple[str, ...]) -> list[str]:
+def _extract_dimensions(text: str, tokens: tuple[str, ...], categories: frozenset[str]) -> list[str]:
+    # Сохраняем и полный размер, и его части: это позволяет сравнивать "3х1.5" и "1.5".
     dimensions = []
     for match in re.findall(r"\bм\d+(?:х\d+(?:\.\d+)?){0,2}\b", text):
         parts = match.split("х")
@@ -354,6 +424,40 @@ def _extract_dimensions(text: str, tokens: tuple[str, ...]) -> list[str]:
             dimensions.append(token)
         elif re.fullmatch(r"\d{2,4}", token):
             dimensions.append(token)
+    dimensions.extend(_extract_compound_dimensions_from_tokens(tokens, categories))
+    return dimensions
+
+
+def _extract_compound_dimensions_from_tokens(tokens: tuple[str, ...], categories: frozenset[str]) -> list[str]:
+    if not categories:
+        return []
+
+    # Раздельные числа собираем только когда уже понятна товарная категория.
+    # Так "труба 20 20 2" станет размером, а "заказ 125" не станет товаром.
+    dimensions = []
+    sequence_tokens = tokens[: tokens.index("уп")] if "уп" in tokens else tokens
+    numeric_tokens = [token for token in sequence_tokens if re.fullmatch(r"\d+(?:\.\d+)?", token)]
+    if "pipe" in categories and len(numeric_tokens) >= 3:
+        dimensions.extend(_compound_dimension_parts(numeric_tokens[:3]))
+    if "disc" in categories and len(numeric_tokens) >= 2:
+        dimensions.extend(_compound_dimension_parts(numeric_tokens[:2]))
+
+    metric_threads = [token for token in tokens if re.fullmatch(r"м\d+", token)]
+    if {"bolt", "stud"} & categories and metric_threads and numeric_tokens:
+        thread = metric_threads[0]
+        length = next((token for token in numeric_tokens if token != thread[1:]), None)
+        if length:
+            dimensions.extend(_compound_dimension_parts((thread, length)))
+
+    return dimensions
+
+
+def _compound_dimension_parts(parts: tuple[str, ...] | list[str]) -> list[str]:
+    dimensions = ["х".join(parts)]
+    if len(parts) > 2:
+        for index in range(2, len(parts)):
+            dimensions.append("х".join(parts[:index]))
+    dimensions.extend(parts)
     return dimensions
 
 
@@ -374,12 +478,12 @@ def _extract_attributes(tokens: tuple[str, ...]) -> set[str]:
     return {ATTRIBUTE_SYNONYMS[token] for token in tokens if token in ATTRIBUTE_SYNONYMS}
 
 
-def _normalize_material(token: str) -> str:
-    if token == "дереву":
-        return "дерево"
-    if token == "металлу":
-        return "металл"
-    return token
+def _extract_form_factors(tokens: tuple[str, ...]) -> set[str]:
+    return {FORM_FACTOR_SYNONYMS[token] for token in tokens if token in FORM_FACTOR_SYNONYMS}
+
+
+def _extract_materials(tokens: tuple[str, ...]) -> set[str]:
+    return {MATERIAL_SYNONYMS[token] for token in tokens if token in MATERIAL_SYNONYMS}
 
 
 def _extract_pack_size(text: str, tokens: tuple[str, ...]) -> int | None:

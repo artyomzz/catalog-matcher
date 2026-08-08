@@ -60,7 +60,7 @@ def test_incomplete_product_messages_are_ambiguous(matcher: ProductMatcher, mess
 
 
 def test_single_weak_candidate_is_not_reported_as_ambiguous(matcher: ProductMatcher) -> None:
-    result = matcher.match("изолента синяя")
+    result = matcher.match("изолента фиолетовая")
 
     assert result.status == "not_found"
     assert result.candidates == []
