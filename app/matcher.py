@@ -65,8 +65,15 @@ class ProductMatcher:
             return MatchResult(message=message, status="not_found", candidates=[])
 
         matched_threshold = 0.64 if len(filtered) == 1 else 0.68
-        if self._is_specific_enough(query) and top_score >= matched_threshold and (len(filtered) == 1 or top_score - second_score >= 0.08):
+        if (
+            self._is_specific_enough(query)
+            and top_score >= matched_threshold
+            and (len(filtered) == 1 or top_score - second_score >= 0.08)
+        ):
             return MatchResult(message=message, status="matched", candidates=[candidates[0]])
+
+        if len(candidates) < 2:
+            return MatchResult(message=message, status="not_found", candidates=[])
 
         return MatchResult(message=message, status="ambiguous", candidates=candidates)
 

@@ -14,7 +14,7 @@ CATALOG_PATH = ROOT_DIR / "catalog_excel.csv"
 
 
 class MatchRequest(BaseModel):
-    messages: list[str] = Field(default_factory=list)
+    messages: list[str] = Field(default_factory=list, max_length=500)
 
 
 class CandidateResponse(BaseModel):

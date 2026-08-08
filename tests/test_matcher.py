@@ -53,7 +53,14 @@ def test_incomplete_product_messages_are_ambiguous(matcher: ProductMatcher, mess
     result = matcher.match(message)
 
     assert result.status == "ambiguous"
-    assert 1 <= len(result.candidates) <= 3
+    assert 2 <= len(result.candidates) <= 3
+
+
+def test_single_weak_candidate_is_not_reported_as_ambiguous(matcher: ProductMatcher) -> None:
+    result = matcher.match("изолента синяя")
+
+    assert result.status == "not_found"
+    assert result.candidates == []
 
 
 @pytest.mark.parametrize(
