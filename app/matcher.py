@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from typing import Literal
 
 try:
     from rapidfuzz import fuzz
@@ -10,6 +11,9 @@ except ImportError:  # pragma: no cover - useful when running without optional d
 
 from app.catalog import Product
 from app.normalization import NormalizedText, normalize_text
+
+
+MatchStatus = Literal["matched", "ambiguous", "not_found"]
 
 
 @dataclass(frozen=True)
@@ -21,7 +25,7 @@ class Candidate:
 @dataclass(frozen=True)
 class MatchResult:
     message: str
-    status: str
+    status: MatchStatus
     candidates: list[Candidate]
 
 

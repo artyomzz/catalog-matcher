@@ -1,3 +1,5 @@
+import pytest
+
 from app.normalization import normalize_text
 
 
@@ -43,3 +45,18 @@ def test_extracts_unit_hint_from_pack_word() -> None:
     normalized = normalize_text("саморезы по дереву 4.2х75 пачку")
 
     assert normalized.unit_hint == "уп"
+
+
+@pytest.mark.parametrize(
+    ("message", "unit_hint"),
+    [
+        ("саморезы по дереву 4.2х75 кг", "кг"),
+        ("гкл 9.5 сколько лист", "лист"),
+        ("кабель шввп 2х0.5 сколько за метр", "м"),
+        ("перчатки нитриловые пару", "пара"),
+    ],
+)
+def test_extracts_common_unit_hints(message: str, unit_hint: str) -> None:
+    normalized = normalize_text(message)
+
+    assert normalized.unit_hint == unit_hint

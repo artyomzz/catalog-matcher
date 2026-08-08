@@ -74,6 +74,22 @@ def test_pack_hint_prioritizes_packaged_screws_over_weight_unit(matcher: Product
     assert all(candidate.sku != "SAM-0024" for candidate in result.candidates[:2])
 
 
+@pytest.mark.parametrize(
+    ("message", "sku"),
+    [
+        ("саморезы по дереву 4.2х75 пачка 200", "SAM-0022"),
+        ("саморезы по дереву 4.2х75 пачка 1000", "SAM-0023"),
+        ("саморезы по дереву 4.2х75 кг", "SAM-0024"),
+    ],
+)
+def test_exact_unit_and_pack_size_are_matched(matcher: ProductMatcher, message: str, sku: str) -> None:
+    result = matcher.match(message)
+
+    assert result.status == "matched"
+    assert len(result.candidates) == 1
+    assert result.candidates[0].sku == sku
+
+
 def test_partial_metric_thread_returns_candidates_without_confident_match(matcher: ProductMatcher) -> None:
     result = matcher.match("болт м10")
 
@@ -132,3 +148,21 @@ def test_missing_sizes_are_not_confidently_matched(matcher: ProductMatcher, mess
     result = matcher.match(message)
 
     assert result.status != "matched"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "саморезы по металлу 4.2х70",
+        "труба профильная 35х35",
+        "кабель ввгнг 4х2.5",
+        "ушм на 150",
+        "бита t50",
+        "шпилька м16 метровая",
+    ],
+)
+def test_missing_sizes_are_not_found(matcher: ProductMatcher, message: str) -> None:
+    result = matcher.match(message)
+
+    assert result.status == "not_found"
+    assert result.candidates == []
