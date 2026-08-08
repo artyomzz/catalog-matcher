@@ -58,23 +58,50 @@ PRODUCT_HINTS = {
     "гипсокартон",
     "гкл",
     "дрель",
+    "анкер",
+    "бокорезы",
     "диск",
     "держатель",
     "дюбель",
+    "фен",
+    "герметик",
+    "гвоздь",
+    "кисть",
     "изолента",
     "кабель",
     "ключ",
+    "карандаш",
     "круг",
     "лента",
+    "лезвия",
     "лист",
+    "лобзик",
+    "маркер",
+    "молоток",
+    "нож",
+    "ножовка",
+    "очки",
+    "отвертка",
+    "пассатижи",
+    "пена",
+    "плоскогубцы",
     "перфоратор",
     "перчатки",
+    "подвес",
     "провод",
     "профиль",
+    "респиратор",
+    "рулетка",
+    "скобы",
+    "скотч",
     "саморез",
     "сверло",
+    "соединитель",
+    "степлер",
     "стяжка",
     "труба",
+    "угольник",
+    "удлинитель",
     "уровень",
     "ушм",
     "фум",
@@ -97,9 +124,12 @@ SYNONYMS = {
     "диски": "диск",
     "дисков": "диск",
     "дюбелей": "дюбель",
+    "гвозди": "гвоздь",
     "лс": "ls",
     "метровая": "1000",
     "наждачка": "шкурка",
+    "отвертка": "отвертка",
+    "отвертку": "отвертка",
     "полтора": "1.5",
     "проф": "профильная",
     "сдс": "sds",
@@ -117,21 +147,48 @@ CATEGORY_SYNONYMS = {
     "болт": "bolt",
     "бур": "drill_bit_sds",
     "бита": "bit",
+    "анкер": "anchor",
+    "бокорезы": "side_cutters",
     "гайка": "nut",
     "гипсокартон": "drywall",
     "дрель": "drill",
     "диск": "disc",
     "дюбель": "dowel",
+    "фен": "heat_gun",
+    "герметик": "sealant",
+    "гвоздь": "nail",
     "кабель": "cable",
+    "карандаш": "pencil",
+    "кисть": "brush",
     "ключ": "wrench",
     "круг": "disc",
+    "лезвия": "blade",
     "перфоратор": "rotary_hammer",
+    "лобзик": "jigsaw",
+    "маркер": "marker",
+    "молоток": "hammer",
+    "нож": "knife",
+    "ножовка": "hacksaw",
+    "очки": "glasses",
+    "отвертка": "screwdriver_hand",
+    "пассатижи": "pliers",
+    "пена": "foam",
+    "плоскогубцы": "pliers",
+    "подвес": "hanger",
     "перчатки": "gloves",
     "провод": "wire",
+    "респиратор": "respirator",
+    "рулетка": "tape_measure",
     "саморез": "screw",
+    "скобы": "staple",
+    "скотч": "masking_tape",
     "сверло": "drill_bit",
+    "соединитель": "connector",
+    "степлер": "stapler",
     "стяжка": "zip_tie",
     "труба": "pipe",
+    "угольник": "square",
+    "удлинитель": "extension_cord",
     "уровень": "level",
     "ушм": "angle_grinder",
     "фум": "fum_tape",
@@ -166,6 +223,7 @@ class NormalizedText:
     categories: frozenset[str]
     materials: frozenset[str]
     pack_size: int | None
+    unit_hint: str | None
     is_product_like: bool
     is_non_product_like: bool
 
@@ -180,6 +238,7 @@ def normalize_text(raw: str) -> NormalizedText:
     categories = frozenset(_extract_categories(expanded))
     materials = frozenset(_normalize_material(token) for token in expanded if token in MATERIAL_WORDS)
     pack_size = _extract_pack_size(text, expanded)
+    unit_hint = _extract_unit_hint(expanded)
     useful_tokens = tuple(token for token in expanded if token not in STOP_WORDS)
     non_product_hits = NON_PRODUCT_WORDS.intersection(expanded)
     product_like = bool(categories or dimensions or PRODUCT_HINTS.intersection(expanded))
@@ -193,6 +252,7 @@ def normalize_text(raw: str) -> NormalizedText:
         categories=categories,
         materials=materials,
         pack_size=pack_size,
+        unit_hint=unit_hint,
         is_product_like=product_like,
         is_non_product_like=non_product_like,
     )
@@ -238,6 +298,11 @@ def _expand_synonyms(tokens: tuple[str, ...]) -> list[str]:
 
 def _extract_dimensions(text: str, tokens: tuple[str, ...]) -> list[str]:
     dimensions = []
+    for match in re.findall(r"\bм\d+(?:х\d+(?:\.\d+)?){0,2}\b", text):
+        parts = match.split("х")
+        dimensions.append(match)
+        dimensions.append(parts[0])
+        dimensions.extend(parts[1:])
     for match in re.findall(r"\d+(?:\.\d+)?(?:х\d+(?:\.\d+)?){1,3}", text):
         parts = match.split("х")
         dimensions.append(match)
@@ -248,13 +313,20 @@ def _extract_dimensions(text: str, tokens: tuple[str, ...]) -> list[str]:
     dimensions.extend(re.findall(r"\bм\d+\b", text))
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*мм\b", text):
         dimensions.append(match)
-        dimensions.append(match.split()[0])
+        dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
+    for match in re.findall(r"\b\d+(?:\.\d+)?\s*м\b", text):
+        value = re.match(r"\d+(?:\.\d+)?", match).group(0)
+        dimensions.append(f"{value}м")
+        dimensions.append(value)
     for match in re.findall(r"\b\d+\s*зубьев\b", text):
         dimensions.append(match)
         dimensions.append(match.split()[0])
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*вт\b", text):
         dimensions.append(match)
-        dimensions.append(match.split()[0])
+        dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
+    for match in re.findall(r"\b\d+(?:\.\d+)?\s*в\b", text):
+        dimensions.append(match)
+        dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
     for token in tokens:
         if re.fullmatch(r"t\d+", token) or re.fullmatch(r"ph\d+", token) or re.fullmatch(r"pz\d+", token):
             dimensions.append(token)
@@ -296,4 +368,20 @@ def _extract_pack_size(text: str, tokens: tuple[str, ...]) -> int | None:
         return 200
     if "1000" in tokens and ("пачка" in tokens or "пачку" in tokens):
         return 1000
+    return None
+
+
+def _extract_unit_hint(tokens: tuple[str, ...]) -> str | None:
+    if {"пачка", "пачку", "уп", "упаковка", "упаковку"} & set(tokens):
+        return "уп"
+    if "кг" in tokens:
+        return "кг"
+    if {"лист", "листы", "листами"} & set(tokens):
+        return "лист"
+    if {"метр", "метра", "метров"} & set(tokens):
+        return "м"
+    if {"пара", "пару"} & set(tokens):
+        return "пара"
+    if {"шт", "штук"} & set(tokens):
+        return "шт"
     return None

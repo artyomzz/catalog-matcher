@@ -28,6 +28,9 @@ def matcher() -> ProductMatcher:
         ("диск отрезной по металлу 115х1.2", "DSK-0002"),
         ("бур sds 10х210", "BIT-0080"),
         ("дюбель-гвоздь 6х60", "KRP-0048"),
+        ("болт м10х30", "KRP-0009"),
+        ("шпилька м10 метровая", "KRP-0034"),
+        ("рулетка 5м", "RAS-0025"),
     ],
 )
 def test_specific_catalog_messages_are_matched(matcher: ProductMatcher, message: str, sku: str) -> None:
@@ -61,6 +64,40 @@ def test_single_weak_candidate_is_not_reported_as_ambiguous(matcher: ProductMatc
 
     assert result.status == "not_found"
     assert result.candidates == []
+
+
+def test_pack_hint_prioritizes_packaged_screws_over_weight_unit(matcher: ProductMatcher) -> None:
+    result = matcher.match("саморезы по дереву 4.2 на 75, пачку")
+
+    assert result.status == "ambiguous"
+    assert result.candidates[0].sku in {"SAM-0022", "SAM-0023"}
+    assert all(candidate.sku != "SAM-0024" for candidate in result.candidates[:2])
+
+
+def test_partial_metric_thread_returns_candidates_without_confident_match(matcher: ProductMatcher) -> None:
+    result = matcher.match("болт м10")
+
+    assert result.status == "ambiguous"
+    assert 2 <= len(result.candidates) <= 3
+    assert {candidate.sku for candidate in result.candidates}.issubset(
+        {"KRP-0009", "KRP-0010", "KRP-0011", "KRP-0012", "KRP-0013"}
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_skus"),
+    [
+        ("лобзик 580", {"INS-0029", "INS-0031"}),
+        ("фен 2000", {"INS-0030", "INS-0032"}),
+    ],
+)
+def test_catalog_categories_with_brand_variants_are_ambiguous(
+    matcher: ProductMatcher, message: str, expected_skus: set[str]
+) -> None:
+    result = matcher.match(message)
+
+    assert result.status == "ambiguous"
+    assert {candidate.sku for candidate in result.candidates} == expected_skus
 
 
 @pytest.mark.parametrize(

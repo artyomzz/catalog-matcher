@@ -23,3 +23,23 @@ def test_cyrillic_grit_letter_is_normalized() -> None:
     normalized = normalize_text("наждачка р120 листами")
 
     assert "p120" in normalized.dimensions
+
+
+def test_extracts_metric_thread_from_compound_size() -> None:
+    normalized = normalize_text("болт м10х30")
+
+    assert "м10х30" in normalized.dimensions
+    assert "м10" in normalized.dimensions
+
+
+def test_extracts_compact_length_and_power_units() -> None:
+    normalized = normalize_text("рулетка 5м и дрель 750вт")
+
+    assert "5м" in normalized.dimensions
+    assert "750" in normalized.dimensions
+
+
+def test_extracts_unit_hint_from_pack_word() -> None:
+    normalized = normalize_text("саморезы по дереву 4.2х75 пачку")
+
+    assert normalized.unit_hint == "уп"

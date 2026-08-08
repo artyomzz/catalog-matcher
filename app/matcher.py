@@ -36,7 +36,7 @@ class ProductMatcher:
 
         scored = sorted(
             (
-                (self._score(query, product.normalized), product)
+                (self._score(query, product), product)
                 for product in self.products
             ),
             key=lambda item: item[0],
@@ -77,25 +77,29 @@ class ProductMatcher:
 
         return MatchResult(message=message, status="ambiguous", candidates=candidates)
 
-    def _score(self, query: NormalizedText, product: NormalizedText) -> float:
-        text_score = _text_similarity(query.text, product.text) * 0.38
-        token_score = _token_overlap(query.tokens, product.tokens) * 0.22
-        category_score = _set_score(query.categories, product.categories) * 0.18
-        dimension_score = _dimension_score(query.dimensions, product.dimensions) * 0.16
-        material_score = _material_score(query.materials, product.materials) * 0.04
-        pack_score = _pack_score(query.pack_size, product.pack_size) * 0.02
+    def _score(self, query: NormalizedText, product: Product) -> float:
+        product_normalized = product.normalized
+        text_score = _text_similarity(query.text, product_normalized.text) * 0.38
+        token_score = _token_overlap(query.tokens, product_normalized.tokens) * 0.22
+        category_score = _set_score(query.categories, product_normalized.categories) * 0.18
+        dimension_score = _dimension_score(query.dimensions, product_normalized.dimensions) * 0.16
+        material_score = _material_score(query.materials, product_normalized.materials) * 0.04
+        pack_score = _pack_score(query.pack_size, product_normalized.pack_size) * 0.02
+        unit_score = _unit_score(query.unit_hint, product.unit) * 0.04
 
-        score = text_score + token_score + category_score + dimension_score + material_score + pack_score
+        score = text_score + token_score + category_score + dimension_score + material_score + pack_score + unit_score
 
-        if query.categories and product.categories and query.categories.isdisjoint(product.categories):
+        if query.categories and product_normalized.categories and query.categories.isdisjoint(product_normalized.categories):
             score -= 0.22
-        if query.dimensions and product.dimensions:
-            if not _has_compatible_dimension(query.dimensions, product.dimensions):
+        if query.dimensions and product_normalized.dimensions:
+            if not _has_compatible_dimension(query.dimensions, product_normalized.dimensions):
                 score -= 0.2
-        if query.materials and product.materials and query.materials.isdisjoint(product.materials):
+        if query.materials and product_normalized.materials and query.materials.isdisjoint(product_normalized.materials):
             score -= 0.08
-        if query.pack_size and product.pack_size and query.pack_size != product.pack_size:
+        if query.pack_size and product_normalized.pack_size and query.pack_size != product_normalized.pack_size:
             score -= 0.05
+        if query.unit_hint and query.unit_hint != product.unit:
+            score -= 0.08
 
         return max(0.0, min(0.99, score))
 
@@ -183,3 +187,9 @@ def _pack_score(query_pack: int | None, product_pack: int | None) -> float:
     if query_pack is None:
         return 0.0
     return 1.0 if query_pack == product_pack else 0.0
+
+
+def _unit_score(query_unit: str | None, product_unit: str) -> float:
+    if query_unit is None:
+        return 0.0
+    return 1.0 if query_unit == product_unit else 0.0
