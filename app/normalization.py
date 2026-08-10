@@ -480,11 +480,17 @@ def _closest_product_token(token: str) -> str | None:
 def _extract_dimensions(text: str, tokens: tuple[str, ...], categories: frozenset[str]) -> list[str]:
     # Сохраняем и полный размер, и его части: это позволяет сравнивать "3х1.5" и "1.5".
     dimensions = []
+
+    # Метрическая резьба: "м10", "м10х30", "м10х30х..." важны для болтов, гаек и шпилек.
+    # Добавляем как полный размер, так и отдельные части, чтобы запрос "гайка м10" совпал с товаром.
     for match in re.findall(r"\bм\d+(?:х\d+(?:\.\d+)?){0,2}\b", text):
         parts = match.split("х")
         dimensions.append(match)
         dimensions.append(parts[0])
         dimensions.extend(parts[1:])
+
+    # Составные размеры через "х": саморезы 3.5х45, кабели 3х1.5, трубы 20х20х2,
+    # диски 125х1.2х22.2. Для длинных размеров также сохраняем промежуточные префиксы.
     for match in re.findall(r"\d+(?:\.\d+)?(?:х\d+(?:\.\d+)?){1,3}", text):
         parts = match.split("х")
         dimensions.append(match)
@@ -492,23 +498,37 @@ def _extract_dimensions(text: str, tokens: tuple[str, ...], categories: frozense
             for index in range(2, len(parts)):
                 dimensions.append("х".join(parts[:index]))
         dimensions.extend(parts)
+
+    # Повторно подбираем одиночные "м10", если они не вошли в составной размер выше.
     dimensions.extend(re.findall(r"\bм\d+\b", text))
+
+    # Линейные размеры в миллиметрах: "50 мм", "1000 мм".
+    # Число без единицы тоже сохраняем, потому что в каталоге формат может отличаться.
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*мм\b", text):
         dimensions.append(match)
         dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
+
+    # Длины в метрах: "5 м" нормализуем в "5м" и отдельно оставляем "5".
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*м\b", text):
         value = re.match(r"\d+(?:\.\d+)?", match).group(0)
         dimensions.append(f"{value}м")
         dimensions.append(value)
+
+    # Для пильных дисков количество зубьев является таким же отличительным размером, как диаметр.
     for match in re.findall(r"\b\d+\s*зубьев\b", text):
         dimensions.append(match)
         dimensions.append(match.split()[0])
+
+    # Мощность и напряжение используются для электроинструмента: "750 вт", "12 в".
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*вт\b", text):
         dimensions.append(match)
         dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
     for match in re.findall(r"\b\d+(?:\.\d+)?\s*в\b", text):
         dimensions.append(match)
         dimensions.append(re.match(r"\d+(?:\.\d+)?", match).group(0))
+
+    # Некоторые размеры удобнее извлекать из уже нормализованных токенов:
+    # типы бит PH/PZ/T, зернистость P120 и одиночные числа, которые часто пишут без единиц.
     for token in tokens:
         if re.fullmatch(r"t\d+", token) or re.fullmatch(r"ph\d+", token) or re.fullmatch(r"pz\d+", token):
             dimensions.append(token)
@@ -518,6 +538,9 @@ def _extract_dimensions(text: str, tokens: tuple[str, ...], categories: frozense
             dimensions.append(token)
         elif re.fullmatch(r"\d{2,4}", token):
             dimensions.append(token)
+
+    # В конце досборка размеров из раздельных чисел, когда категория уже понятна:
+    # например "труба 20 20 2" или "диск 125 1.2".
     dimensions.extend(_extract_compound_dimensions_from_tokens(tokens, categories))
     return dimensions
 
